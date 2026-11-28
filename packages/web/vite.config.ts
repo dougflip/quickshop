@@ -1,6 +1,25 @@
 import react from "@vitejs/plugin-react";
+import { execSync } from "node:child_process";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import pkg from "./package.json" with { type: "json" };
+
+// The version and commit shown in the Account sheet. Vite hands VITE_* variables to the app as
+// import.meta.env, so tests (which don't load this file) simply see neither and show "dev".
+process.env.VITE_APP_VERSION = pkg.version;
+process.env.VITE_BUILD_SHA = buildSha();
+
+/** The deployed commit in CI, the checked-out one locally, or "dev" when git isn't around. */
+function buildSha(): string {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
+  try {
+    return execSync("git rev-parse --short=7 HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "dev";
+  }
+}
 
 export default defineConfig(({ command }) => ({
   // GitHub Pages serves the app from https://dougflip.github.io/quickshop/.

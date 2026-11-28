@@ -1,5 +1,5 @@
 import type { Engine, ReadyState } from "@quickshop/core";
-import { plural } from "./format.ts";
+import { appVersion, plural } from "./format.ts";
 import { Sheet } from "./Sheet.tsx";
 
 export function AccountSheet({
@@ -34,6 +34,7 @@ export function AccountSheet({
           Close
         </button>
       </div>
+      <p className="version">{appVersion()}</p>
     </Sheet>
   );
 }

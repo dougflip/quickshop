@@ -36,6 +36,7 @@ describe("account sheet", () => {
     expect(within(sheet).getByRole("heading").textContent).toBe("Alex");
     expect(within(sheet).getByText(/alex@example\.com · Home household/)).toBeDefined();
     expect(within(sheet).getByText("Shared with Doug.")).toBeDefined();
+    expect(within(sheet).getByText(/^v\S+ - build \S+$/)).toBeDefined();
 
     await user.click(within(sheet).getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeDefined();

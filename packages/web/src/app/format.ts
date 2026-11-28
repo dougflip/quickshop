@@ -12,3 +12,11 @@ export function initial(name: string): string {
 export function clockTime(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
+
+/** "v1.0.0 - build c08e477", or "dev" for whichever part the build didn't supply. */
+export function appVersion(
+  version = import.meta.env.VITE_APP_VERSION,
+  sha = import.meta.env.VITE_BUILD_SHA,
+): string {
+  return `v${version ?? "dev"} - build ${sha ?? "dev"}`;
+}
