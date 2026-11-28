@@ -163,6 +163,14 @@ describe("deleteItem", () => {
     expect(data.entries).toHaveLength(3);
   });
 
+  it("removes the item from every meal that uses it, keeping the meals", () => {
+    const data = expectOk(deleteItem(sampleHousehold(), { itemId: item.spinach }));
+    expect(data.meals.map((m) => [m.name, m.ingredients.map((i) => i.itemId)])).toEqual([
+      ["Smoothie", [item.bananas, item.milk]],
+      ["Salmon dinner", [item.salmon]],
+    ]);
+  });
+
   it("rejects an unknown item", () => {
     expect(expectErr(deleteItem(sampleHousehold(), { itemId: newId }))).toEqual({
       kind: "itemNotFound",

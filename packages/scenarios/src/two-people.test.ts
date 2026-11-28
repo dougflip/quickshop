@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mealChecklist, type MealId } from "@quickshop/core";
 import { entryFor, household, itemNames, ready, sample, sampleItemId, signIn } from "./support.ts";
 
 describe("signing in", () => {
@@ -232,5 +233,101 @@ describe("when live updates drop without going offline", () => {
     doug.connection.setLive(true);
     await sync(doug);
     expect(itemNames(ready(doug).data)).toContain("Apples");
+  });
+});
+
+describe("meals", () => {
+  it("shares a meal Doug makes with Alex, who adds some of its items to the list", async () => {
+    const { phone, sync } = household();
+    const doug = phone("doug");
+    const alex = phone("alex");
+    await signIn(doug, "doug");
+    await signIn(alex, "alex");
+
+    const created = doug.engine.createMeal({
+      name: "Breakfast",
+      ingredients: [
+        { itemId: sampleItemId("Eggs"), note: "6" },
+        { itemId: sampleItemId("Sourdough bread"), note: null },
+      ],
+    });
+    if (!created.ok) throw new Error("createMeal failed");
+    const breakfast: MealId = created.value;
+    expect(
+      doug.engine.setMealIngredients(breakfast, [
+        { itemId: sampleItemId("Eggs"), note: "6" },
+        { itemId: sampleItemId("Sourdough bread"), note: null },
+        { itemId: sampleItemId("Butter"), note: null },
+      ]).ok,
+    ).toBe(true);
+    await sync(doug, alex);
+
+    const data = ready(alex).data;
+    const tacos = data.meals.find((m) => m.name === "Tacos")?.id;
+    if (tacos === undefined) throw new Error("no Tacos");
+    const rows = mealChecklist(data, [breakfast, tacos]).flatMap((g) => g.rows);
+    expect(rows.find((r) => r.item.name === "Eggs")).toMatchObject({
+      uses: [{ meal: { name: "Breakfast" }, note: "6" }],
+      entry: { itemId: sampleItemId("Eggs") },
+    });
+
+    // Eggs is already on the list, so it is skipped rather than refused.
+    const added = alex.engine.addItemsToList([
+      sampleItemId("Butter"),
+      sampleItemId("Eggs"),
+      sampleItemId("Salsa"),
+    ]);
+    expect(added.ok && added.value.length).toBe(2);
+    await sync(doug, alex);
+    expect(itemNames(ready(doug).data)).toEqual([
+      "Bananas",
+      "Butter",
+      "Coffee",
+      "Eggs",
+      "Milk",
+      "Salsa",
+    ]);
+    // The meal's note stays on the meal.
+    expect(entryFor(ready(doug).data, "Butter").note).toBeNull();
+  });
+
+  it("removes a deleted item from meals on both phones", async () => {
+    const { phone, sync } = household();
+    const doug = phone("doug");
+    const alex = phone("alex");
+    await signIn(doug, "doug");
+    await signIn(alex, "alex");
+
+    expect(doug.engine.deleteItem(sampleItemId("Ground beef")).ok).toBe(true);
+    await sync(doug, alex);
+    const tacos = ready(alex).data.meals.find((m) => m.name === "Tacos");
+    expect(tacos?.ingredients.map((i) => i.itemId)).not.toContain(sampleItemId("Ground beef"));
+    expect(tacos?.ingredients).toHaveLength(4);
+  });
+
+  it("renames and deletes a meal", async () => {
+    const { phone, sync } = household();
+    const doug = phone("doug");
+    const alex = phone("alex");
+    await signIn(doug, "doug");
+    await signIn(alex, "alex");
+    const tacos = ready(doug).data.meals.find((m) => m.name === "Tacos")?.id;
+    if (tacos === undefined) throw new Error("no Tacos");
+
+    expect(doug.engine.renameMeal(tacos, "pasta NIGHT")).toEqual({
+      ok: false,
+      error: { kind: "duplicateMealName", existingMealId: expect.any(String) },
+    });
+    expect(doug.engine.renameMeal(tacos, "Taco Tuesday").ok).toBe(true);
+    await sync(doug, alex);
+    expect(
+      ready(alex)
+        .data.meals.map((m) => m.name)
+        .toSorted(),
+    ).toEqual(["Pasta night", "Taco Tuesday"]);
+
+    expect(alex.engine.deleteMeal(tacos).ok).toBe(true);
+    await sync(doug, alex);
+    expect(ready(doug).data.meals.map((m) => m.name)).toEqual(["Pasta night"]);
   });
 });

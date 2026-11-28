@@ -1,7 +1,8 @@
 import { createItem, deleteItem, renameItem, setItemCategories } from "./catalog.ts";
 import type { DomainError } from "./errors.ts";
-import type { CategoryId, EntryId, Instant, ItemId, TripId, UserId } from "./ids.ts";
+import type { CategoryId, EntryId, Instant, ItemId, MealId, TripId, UserId } from "./ids.ts";
 import { addToList, removeFromList, setNote } from "./list.ts";
+import { createMeal, deleteMeal, renameMeal, setMealIngredients } from "./meals.ts";
 import { ok, type Result } from "./result.ts";
 import { setEntryStatus, startTrip } from "./trip.ts";
 import type {
@@ -10,6 +11,8 @@ import type {
   HouseholdData,
   Item,
   ListEntry,
+  Meal,
+  MealIngredient,
   ShopState,
   TripItem,
 } from "./types.ts";
@@ -49,7 +52,15 @@ export type Mutation =
       /** Only these entries are cleared, so anything added during the trip survives. */
       readonly boughtEntryIds: readonly EntryId[];
       readonly items: readonly TripItem[];
-    };
+    }
+  | { readonly kind: "createMeal"; readonly meal: Meal }
+  | { readonly kind: "renameMeal"; readonly mealId: MealId; readonly name: string }
+  | {
+      readonly kind: "setMealIngredients";
+      readonly mealId: MealId;
+      readonly ingredients: readonly MealIngredient[];
+    }
+  | { readonly kind: "deleteMeal"; readonly mealId: MealId };
 
 /** A committed row-level change, as a backend's live feed reports it. */
 export type Change =
@@ -57,7 +68,9 @@ export type Change =
   | { readonly kind: "itemDeleted"; readonly itemId: ItemId }
   | { readonly kind: "entrySaved"; readonly entry: ListEntry }
   | { readonly kind: "entryDeleted"; readonly entryId: EntryId }
-  | { readonly kind: "shopChanged"; readonly shop: ShopState };
+  | { readonly kind: "shopChanged"; readonly shop: ShopState }
+  | { readonly kind: "mealSaved"; readonly meal: Meal }
+  | { readonly kind: "mealDeleted"; readonly mealId: MealId };
 
 /**
  * `applied`: the mutation changed something.
@@ -142,6 +155,15 @@ function run(
         shop: { kind: "planning" },
       });
     }
+    case "createMeal":
+      if (data.meals.some((m) => m.id === mutation.meal.id)) return ok(data);
+      return createMeal(data, mutation.meal);
+    case "renameMeal":
+      return renameMeal(data, mutation);
+    case "setMealIngredients":
+      return setMealIngredients(data, mutation);
+    case "deleteMeal":
+      return deleteMeal(data, mutation);
   }
 }
 
@@ -152,12 +174,14 @@ function isExpectedOnReplay(error: DomainError): boolean {
     case "entryNotFound":
     case "noTripInProgress":
     case "tripMismatch":
+    case "mealNotFound":
       return true;
     case "emptyName":
     case "duplicateItemName":
     case "categoryNotFound":
     case "alreadyOnList":
     case "tripAlreadyInProgress":
+    case "duplicateMealName":
       return false;
   }
 }
@@ -181,6 +205,14 @@ export function changesBetween(before: HouseholdData, after: HouseholdData): Cha
   for (const entry of before.entries) {
     if (!afterEntries.has(entry.id)) changes.push({ kind: "entryDeleted", entryId: entry.id });
   }
+  const beforeMeals = new Map(before.meals.map((m) => [m.id, m]));
+  const afterMeals = new Set(after.meals.map((m) => m.id));
+  for (const meal of after.meals) {
+    if (beforeMeals.get(meal.id) !== meal) changes.push({ kind: "mealSaved", meal });
+  }
+  for (const meal of before.meals) {
+    if (!afterMeals.has(meal.id)) changes.push({ kind: "mealDeleted", mealId: meal.id });
+  }
   if (before.shop !== after.shop) changes.push({ kind: "shopChanged", shop: after.shop });
   return changes;
 }
@@ -198,6 +230,10 @@ export function applyChange(data: HouseholdData, change: Change): HouseholdData 
       return { ...data, entries: data.entries.filter((e) => e.id !== change.entryId) };
     case "shopChanged":
       return { ...data, shop: change.shop };
+    case "mealSaved":
+      return { ...data, meals: upsert(data.meals, change.meal) };
+    case "mealDeleted":
+      return { ...data, meals: data.meals.filter((m) => m.id !== change.mealId) };
   }
 }
 

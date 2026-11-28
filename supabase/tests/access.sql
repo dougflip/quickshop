@@ -35,7 +35,8 @@ insert into public.categories (id, household_id, name, position) values
   ('c0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000002', 'Theirs', 0);
 insert into public.items (id, household_id, name) values
   ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Milk'),
-  ('d0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Bananas');
+  ('d0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'Bananas'),
+  ('d0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000002', 'Their item');
 insert into public.list_entries (id, household_id, item_id, status, added_by, updated_at) values
   ('e0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001',
    'd0000000-0000-0000-0000-000000000001', 'needed', 'a0000000-0000-0000-0000-00000000d0c0', now());
@@ -82,6 +83,36 @@ exception when foreign_key_violation or insufficient_privilege then
   insert into checks values ('items cannot use another household''s category', true);
 end $$;
 
+-- Meals
+insert into public.meals (id, household_id, name) values
+  ('90000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Smoothie');
+insert into public.meal_items (meal_id, item_id, household_id, note, position) values
+  ('90000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', '1 cup', 0),
+  ('90000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', null, 1);
+
+do $$ begin
+  insert into public.meals (id, household_id, name)
+    values ('90000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-000000000001', 'SMOOTHIE');
+  insert into checks values ('meal names are unique ignoring case', false);
+exception when unique_violation then
+  insert into checks values ('meal names are unique ignoring case', true);
+end $$;
+
+do $$ begin
+  insert into public.meal_items (meal_id, item_id, household_id, position)
+    values ('90000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000001', 2);
+  insert into checks values ('meals cannot use another household''s item', false);
+exception when foreign_key_violation or insufficient_privilege then
+  insert into checks values ('meals cannot use another household''s item', true);
+end $$;
+
+insert into checks values
+  ('load_household returns meals with ingredients in order',
+   public.load_household('b0000000-0000-0000-0000-000000000001') #> '{data,meals}'
+   = '[{"id": "90000000-0000-0000-0000-000000000001", "name": "Smoothie", "ingredients": [
+        {"itemId": "d0000000-0000-0000-0000-000000000001", "note": "1 cup"},
+        {"itemId": "d0000000-0000-0000-0000-000000000002", "note": null}]}]'::jsonb);
+
 -- Start a trip, check Milk, and have Bananas added mid-trip.
 insert into public.shopping_trips (id, household_id, started_by, started_at)
   values ('f0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-00000000d0c0', now());
@@ -118,8 +149,10 @@ select pg_temp.act_as('a0000000-0000-0000-0000-0000000011e0');
 
 insert into checks values
   ('non-member sees nothing of another household',
-   (select count(*) from public.items) = 0 and (select count(*) from public.list_entries) = 0
+   (select count(*) from public.items where household_id = 'b0000000-0000-0000-0000-000000000001') = 0
+   and (select count(*) from public.list_entries) = 0
    and (select count(*) from public.shopping_trips) = 0
+   and (select count(*) from public.meals) = 0 and (select count(*) from public.meal_items) = 0
    and (select array_agg(name) from public.households) = array['Elsewhere']),
   ('non-member cannot complete another household''s trip',
    public.complete_trip('f0000000-0000-0000-0000-000000000001', now(), array[]::uuid[], '[]') = 'ignored');
@@ -148,6 +181,16 @@ insert into checks values
    and (select count(*) from public.trip_items where outcome = 'bought') = 1),
   ('replaying complete_trip is ignored',
    public.complete_trip('f0000000-0000-0000-0000-000000000001', now(), array[]::uuid[], '[]') = 'ignored');
+
+-- Two statements: a statement doesn't see the rows its own function call changed.
+insert into checks values
+  ('deleting an item through apply_mutation applies',
+   public.apply_mutation('b0000000-0000-0000-0000-000000000001',
+     '{"kind": "deleteItem", "itemId": "d0000000-0000-0000-0000-000000000002"}') = '{"kind": "applied"}');
+insert into checks values
+  ('deleting an item removes it from meals and keeps the meal',
+   (select array_agg(item_id) from public.meal_items) = array['d0000000-0000-0000-0000-000000000001'::uuid]
+   and (select count(*) from public.meals) = 1);
 
 -- ---- Not signed in ----
 reset role;

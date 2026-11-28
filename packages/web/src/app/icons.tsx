@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 const shapes = {
   x: <path d="M6 6l12 12M18 6 6 18" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  meals: <path d="M4 11h16a8 8 0 0 1-16 0ZM9 7.5c0-1.5 1-2 1-3.5M14 7.5c0-1.5 1-2 1-3.5" />,
   list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
   catalog: (
     <>

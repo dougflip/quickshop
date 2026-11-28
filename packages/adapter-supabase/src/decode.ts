@@ -7,6 +7,7 @@ import {
   asHouseholdId,
   asInstant,
   asItemId,
+  asMealId,
   asTripId,
   asUserId,
   type ActiveTrip,
@@ -19,6 +20,7 @@ import {
   type HouseholdSnapshot,
   type Item,
   type ListEntry,
+  type Meal,
   type Member,
   type ShopState,
 } from "@quickshop/core";
@@ -76,6 +78,21 @@ function item(value: unknown, what: string): Item {
     categoryIds: list(f["categoryIds"], `${what}.categoryIds`, (id, w) =>
       asCategoryId(text(id, w)),
     ),
+  };
+}
+
+function meal(value: unknown, what: string): Meal {
+  const f = fields(value, what);
+  return {
+    id: asMealId(text(f["id"], `${what}.id`)),
+    name: text(f["name"], `${what}.name`),
+    ingredients: list(f["ingredients"], `${what}.ingredients`, (ingredient, w) => {
+      const i = fields(ingredient, w);
+      return {
+        itemId: asItemId(text(i["itemId"], `${w}.itemId`)),
+        note: optionalText(i["note"], `${w}.note`),
+      };
+    }),
   };
 }
 
@@ -142,6 +159,7 @@ export function decodeSnapshot(value: unknown): HouseholdSnapshot {
       categories: list(data["categories"], "categories", category),
       items: list(data["items"], "items", item),
       entries: list(data["entries"], "entries", entry),
+      meals: list(data["meals"], "meals", meal),
       shop: shop(data["shop"], "shop"),
     },
   };
@@ -173,6 +191,11 @@ function domainError(value: unknown, what: string): DomainError {
       return { kind: "alreadyOnList", entryId: asEntryId(text(f["entryId"], `${what}.entryId`)) };
     case "tripAlreadyInProgress":
       return { kind: "tripAlreadyInProgress", trip: trip(f["trip"], `${what}.trip`) };
+    case "duplicateMealName":
+      return {
+        kind: "duplicateMealName",
+        existingMealId: asMealId(text(f["existingMealId"], `${what}.existingMealId`)),
+      };
     default:
       throw new DecodeError(`${what}: unknown error ${JSON.stringify(f["kind"])}`);
   }
@@ -205,6 +228,10 @@ export function decodeChange(value: unknown): Change {
       return { kind: "entryDeleted", entryId: asEntryId(text(f["entryId"], "change.entryId")) };
     case "shopChanged":
       return { kind: "shopChanged", shop: shop(f["shop"], "change.shop") };
+    case "mealSaved":
+      return { kind: "mealSaved", meal: meal(f["meal"], "change.meal") };
+    case "mealDeleted":
+      return { kind: "mealDeleted", mealId: asMealId(text(f["mealId"], "change.mealId")) };
     default:
       throw new DecodeError(`change: unknown kind ${JSON.stringify(f["kind"])}`);
   }

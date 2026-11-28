@@ -17,6 +17,9 @@ erDiagram
   items ||--o| list_entries : "on list as"
   households ||--o{ shopping_trips : has
   shopping_trips ||--o{ trip_items : records
+  households ||--o{ meals : has
+  meals ||--o{ meal_items : "made with"
+  items ||--o{ meal_items : "used in"
 ```
 
 ## Tables
@@ -108,6 +111,27 @@ Every table that belongs to a household carries `household_id`, even where it co
 
 There's no history screen yet, but recording trips now means history (and later, store routing) needs no change to the data.
 
+### `meals`
+
+A named group of items the household often buys together ("Tacos"). Choosing meals gives a checklist of their ingredients to add to the list.
+
+| column                     | type        | notes                                                                        |
+| -------------------------- | ----------- | ---------------------------------------------------------------------------- |
+| `id`                       | uuid PK     |                                                                              |
+| `household_id`             | uuid FK     |                                                                              |
+| `name`                     | text        | unique per household, ignoring case, so "tacos" and "Tacos" can't both exist |
+| `created_at`, `updated_at` | timestamptz |                                                                              |
+
+### `meal_items`
+
+| column         | type      | notes                                                                                                      |
+| -------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `meal_id`      | uuid FK   | PK with `item_id`: an item is in a meal at most once. Deleting the meal deletes these rows                 |
+| `item_id`      | uuid FK   | links to the catalog item, so renames carry through. Deleting the item removes it from every meal          |
+| `household_id` | uuid FK   | composite keys with both the meal and the item, so a meal can't use another household's item               |
+| `note`         | text null | "2 lb". Shown on the meal and the checklist, **never copied to the list entry**: you may already have some |
+| `position`     | int       | ingredients show in the order they were added                                                              |
+
 ## Core types (sketch)
 
 ```ts
@@ -169,6 +193,8 @@ The app subscribes, filtered by `household_id`, to changes on:
 - `items`
 - `item_categories`
 - `categories`
+- `meals`
+- `meal_items`
 
 ## Screen → data
 
@@ -180,6 +206,8 @@ The app subscribes, filtered by `household_id`, to changes on:
 | Catalog          | `items`, `item_categories`, `categories`, `list_entries` (to show "On list")            | edit/delete item, set categories, add/remove from list           |
 | Shopping         | `list_entries`, trip in progress                                                        | `startTrip`, `setEntryStatus`, `completeTrip` (all work offline) |
 | Trip summary     | the just-completed trip's `trip_items` (kept locally)                                   | none                                                             |
+| Meals            | `meals`, `meal_items` + `items`                                                         | create/rename/delete meal; add/remove ingredient, edit its note  |
+| Meal checklist   | chosen `meals`' `meal_items` + `items`, `list_entries` (to grey out "On list")          | add entry, once per ticked item (the existing mutation)          |
 
 ## Later, not MVP
 
@@ -188,3 +216,5 @@ The app subscribes, filtered by `household_id`, to changes on:
 - **Household picker** for people in more than one household. The tables already support it.
 - **Trip history screen**: reads `shopping_trips` + `trip_items`.
 - **Editable/reorderable categories**: `categories.position` already exists.
+- **Which meal an entry is for** ("for Tacos" on the list and in trip history): an optional link from `list_entries` to the meal(s), set to null when a meal is deleted, plus a copied meal name on `trip_items`. Purely additive: old entries and trips just have no meal.
+- **Saved meal plans** (this week's meals, visible to both): a `meal_plans` table. Choosing meals is one-time for now.

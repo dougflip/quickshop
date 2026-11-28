@@ -4,18 +4,20 @@ import { CatalogScreen } from "./CatalogScreen.tsx";
 import { plural } from "./format.ts";
 import { Icon } from "./icons.tsx";
 import { ListScreen } from "./ListScreen.tsx";
+import { MealsScreen } from "./MealsScreen.tsx";
 import { ShopScreen } from "./ShopScreen.tsx";
 import { TripSummary } from "./TripSummary.tsx";
 
-type Tab = "list" | "catalog";
+type Tab = "list" | "meals" | "catalog";
 
 const tabs: readonly { readonly tab: Tab; readonly label: string }[] = [
   { tab: "list", label: "List" },
+  { tab: "meals", label: "Meals" },
   { tab: "catalog", label: "Catalog" },
 ];
 
 /**
- * Signed in and loaded. The list and catalog tabs, or the shopping screen while this phone is
+ * Signed in and loaded. The list, meals and catalog tabs, or the shopping screen while this phone is
  * following a trip, or the summary right after completing one. Plus the offline bar and notices.
  */
 export function Home({ engine, state }: { engine: Engine; state: ReadyState }) {
@@ -46,11 +48,13 @@ export function Home({ engine, state }: { engine: Engine; state: ReadyState }) {
     }
     return (
       <>
-        {tab === "list" ? (
+        {tab === "list" && (
           <ListScreen engine={engine} state={state} onShop={() => setShopping(true)} />
-        ) : (
-          <CatalogScreen engine={engine} state={state} />
         )}
+        {tab === "meals" && (
+          <MealsScreen engine={engine} state={state} onAdded={() => setTab("list")} />
+        )}
+        {tab === "catalog" && <CatalogScreen engine={engine} state={state} />}
         <nav className="tabs" aria-label="Screens">
           {tabs.map(({ tab: t, label }) => (
             <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}>

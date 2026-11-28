@@ -1,4 +1,4 @@
-import type { CategoryId, EntryId, ItemId, TripId } from "./ids.ts";
+import type { CategoryId, EntryId, ItemId, MealId, TripId } from "./ids.ts";
 import type { ActiveTrip } from "./types.ts";
 
 export type EmptyName = { readonly kind: "emptyName" };
@@ -6,6 +6,11 @@ export type DuplicateItemName = {
   readonly kind: "duplicateItemName";
   readonly existingItemId: ItemId;
 };
+export type DuplicateMealName = {
+  readonly kind: "duplicateMealName";
+  readonly existingMealId: MealId;
+};
+export type MealNotFound = { readonly kind: "mealNotFound"; readonly mealId: MealId };
 export type ItemNotFound = { readonly kind: "itemNotFound"; readonly itemId: ItemId };
 export type CategoryNotFound = {
   readonly kind: "categoryNotFound";
@@ -34,7 +39,9 @@ export type DomainError =
   | EntryNotFound
   | TripAlreadyInProgress
   | NoTripInProgress
-  | TripMismatch;
+  | TripMismatch
+  | DuplicateMealName
+  | MealNotFound;
 
 /** A short message a UI can show as-is. */
 export function describeError(error: DomainError): string {
@@ -57,5 +64,9 @@ export function describeError(error: DomainError): string {
       return "No shopping trip is in progress.";
     case "tripMismatch":
       return "That shopping trip has already ended.";
+    case "duplicateMealName":
+      return "A meal with that name already exists.";
+    case "mealNotFound":
+      return "That meal no longer exists.";
   }
 }

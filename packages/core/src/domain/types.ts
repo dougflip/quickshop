@@ -1,4 +1,4 @@
-import type { CategoryId, EntryId, Instant, ItemId, TripId, UserId } from "./ids.ts";
+import type { CategoryId, EntryId, Instant, ItemId, MealId, TripId, UserId } from "./ids.ts";
 
 export type Category = {
   readonly id: CategoryId;
@@ -54,11 +54,26 @@ export type CompletedTrip = ActiveTrip & {
   readonly items: readonly TripItem[];
 };
 
+/** One item a meal needs. The note ("2 lb") stays with the meal and is never copied to the list. */
+export type MealIngredient = {
+  readonly itemId: ItemId;
+  readonly note: string | null;
+};
+
+/** A named group of catalog items bought together, such as "Tacos". */
+export type Meal = {
+  readonly id: MealId;
+  readonly name: string;
+  /** In the order they were added. Each item appears at most once. */
+  readonly ingredients: readonly MealIngredient[];
+};
+
 /** Everything one household's screens work from. Every domain function takes and returns this. */
 export type HouseholdData = {
   readonly categories: readonly Category[];
   readonly items: readonly Item[];
   readonly entries: readonly ListEntry[];
+  readonly meals: readonly Meal[];
   readonly shop: ShopState;
 };
 
@@ -66,5 +81,6 @@ export const emptyHousehold: HouseholdData = {
   categories: [],
   items: [],
   entries: [],
+  meals: [],
   shop: { kind: "planning" },
 };

@@ -9,6 +9,7 @@ export type CategoryId = Brand<string, "CategoryId">;
 export type ItemId = Brand<string, "ItemId">;
 export type EntryId = Brand<string, "EntryId">;
 export type TripId = Brand<string, "TripId">;
+export type MealId = Brand<string, "MealId">;
 
 /** A point in time as milliseconds since the Unix epoch. */
 export type Instant = Brand<number, "Instant">;
@@ -22,5 +23,6 @@ export const asCategoryId = (value: string): CategoryId => value as CategoryId;
 export const asItemId = (value: string): ItemId => value as ItemId;
 export const asEntryId = (value: string): EntryId => value as EntryId;
 export const asTripId = (value: string): TripId => value as TripId;
+export const asMealId = (value: string): MealId => value as MealId;
 export const asInstant = (epochMs: number): Instant => epochMs as Instant;
 /* oxlint-enable typescript/no-unsafe-type-assertion */

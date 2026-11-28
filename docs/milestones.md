@@ -143,3 +143,25 @@ Built to match the mockup, still against the engine only:
 - `main` doesn't have to be finished or fully tested before merging: the installed app is the only user.
 - The installed app picks up a new version on the next launch after a deploy. On iPhone that means swiping the app away and opening it again.
 - When reporting a problem, note roughly when it happened and whether there was signal.
+
+## M10: Meals
+
+A meal is a name and a set of catalog items ("Tacos": ground beef, tortillas, salsa, …). Choosing one or more meals shows their ingredients as a checklist, and you tick which ones go on the list. See `meals` and `meal_items` in [data-model.md](./data-model.md).
+
+Decisions:
+
+- Ingredients are catalog items, not copies. Typing an ingredient matches an existing item the same way quick add does, or creates a new one.
+- Each ingredient can have a note ("2 lb"). It shows on the meal and the checklist but is **not** copied to the list entry, since you may already have some at home.
+- **Nothing starts ticked.** A meal is a reminder of what you _might_ need. A "Select all" button covers the empty-fridge case.
+- Choosing meals is one-time: nothing about the choice is saved. Entries don't record which meal they came from (additive later, see "Later, not MVP").
+- Any household member can create and edit meals. Like other non-shopping changes, meal edits and adding from the checklist are refused offline.
+
+Steps:
+
+- **10a** Core ✅: `Meal` and `MealItem` types; pure functions to create/rename/delete a meal (duplicate names rejected ignoring case), add/remove an ingredient (an item at most once per meal), set its note; deleting an item removes it from every meal. New `Mutation` kinds, applied by `applyMutation`, with contract tests. A pure `mealChecklist(meals, list)` that merges the chosen meals' ingredients: one row per item, the meals that use it, their notes, and whether it's already on the list. Engine commands, including adding the ticked items (one `addEntry` each).
+- **10b** Supabase ✅: migration for `meals` and `meal_items` (composite keys, case-insensitive unique name, access rules, grants, broadcast triggers), `load_household` returns meals, `apply_mutation` handles the new kinds. `supabase/tests/access.sql` covers the new tables, and `npm run test:live` passes.
+- **10c** UI ✅ (screen tests: `src/composition/meals.test.tsx`): a Meals tab with the meal list and a meal editor (ingredients in order, a note on each, delete on a second tap). Choose meals → the checklist: grouped by category like the list, shared ingredients shown once with "Tacos · Chili", notes shown, items already on the list greyed out, nothing ticked, Select all, and "Add N to list". Screen tests.
+
+**Done when:** you can make two meals that share an ingredient, choose both, see that ingredient once, tick a few items and find exactly those on the list, on the in-memory adapter and the installed app.
+
+Notes from building it: creating an ingredient that isn't in the catalog makes the item with no category (it shows under "Other" until it gets one in the Catalog). After "Add N to list" the app switches to the List tab.
