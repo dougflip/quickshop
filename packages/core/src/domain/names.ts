@@ -11,6 +11,12 @@ export function nameKey(raw: string): string {
   return normalizeName(raw).toLowerCase();
 }
 
+/** Trims a free-text note. A blank note is no note. */
+export function cleanNote(raw: string): string | null {
+  const note = raw.trim();
+  return note === "" ? null : note;
+}
+
 /** Alphabetical, ignoring case and accents, for display order. */
 export function compareNames(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: "base" });

@@ -75,7 +75,9 @@ export function setItemCategories(
   );
 }
 
-/** Removes the item from the catalog and from the current list. Completed trips keep their copy. */
+/**
+ * Removes the item from the catalog, the current list and every meal. Completed trips keep their copy.
+ */
 export function deleteItem(
   data: HouseholdData,
   input: { readonly itemId: ItemId },
@@ -87,6 +89,11 @@ export function deleteItem(
     ...data,
     items: data.items.filter((item) => item.id !== input.itemId),
     entries: data.entries.filter((entry) => entry.itemId !== input.itemId),
+    meals: data.meals.map((meal) =>
+      meal.ingredients.some((i) => i.itemId === input.itemId)
+        ? { ...meal, ingredients: meal.ingredients.filter((i) => i.itemId !== input.itemId) }
+        : meal,
+    ),
   });
 }
 

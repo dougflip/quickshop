@@ -5,6 +5,7 @@ import {
   asEntryId,
   asInstant,
   asItemId,
+  asMealId,
   asTripId,
   asUserId,
   type CategoryId,
@@ -39,6 +40,10 @@ export const entry = {
   paperTowels: asEntryId("e-paper-towels"),
 };
 export const trip1 = asTripId("trip-1");
+export const meal = {
+  smoothie: asMealId("smoothie"),
+  salmonDinner: asMealId("salmon-dinner"),
+};
 
 const category = (id: CategoryId, name: string, position: number): Category => ({
   id,
@@ -61,7 +66,8 @@ const listEntry = (id: ListEntry["id"], itemId: ItemId, note: string | null = nu
 
 /**
  * Three categories listed out of position order, a mixed catalog including an item in two
- * categories and one in none, and four entries on the list. Planning mode.
+ * categories and one in none, four entries on the list, and two meals that share Spinach.
+ * Planning mode.
  */
 export function sampleHousehold(): HouseholdData {
   return {
@@ -84,6 +90,25 @@ export function sampleHousehold(): HouseholdData {
       listEntry(entry.paperTowels, item.paperTowels),
       listEntry(entry.bananas, item.bananas),
       listEntry(entry.eggs, item.eggs),
+    ],
+    meals: [
+      {
+        id: meal.smoothie,
+        name: "Smoothie",
+        ingredients: [
+          { itemId: item.bananas, note: "2" },
+          { itemId: item.spinach, note: null },
+          { itemId: item.milk, note: null },
+        ],
+      },
+      {
+        id: meal.salmonDinner,
+        name: "Salmon dinner",
+        ingredients: [
+          { itemId: item.salmon, note: "1 lb" },
+          { itemId: item.spinach, note: "1 bag" },
+        ],
+      },
     ],
     shop: { kind: "planning" },
   };

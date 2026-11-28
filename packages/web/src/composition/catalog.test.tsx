@@ -23,7 +23,7 @@ describe("catalog", () => {
   it("lists every item by category, alphabetically", async () => {
     await openCatalog();
     expect(screen.getByRole("heading", { name: "Catalog" })).toBeDefined();
-    expect(screen.getByText("25 items · 7 categories")).toBeDefined();
+    expect(screen.getByText("27 items · 7 categories")).toBeDefined();
     expect(section("Bakery")).toEqual(["Bagels", "Sourdough bread"]);
     expect(screen.getByRole("button", { name: "Catalog" }).getAttribute("aria-current")).toBe(
       "page",

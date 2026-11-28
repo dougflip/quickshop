@@ -2,17 +2,25 @@ import { describeError, type DomainError } from "../domain/errors.ts";
 import {
   asEntryId,
   asItemId,
+  asMealId,
   asTripId,
   type CategoryId,
   type EntryId,
   type HouseholdId,
   type ItemId,
+  type MealId,
   type TripId,
 } from "../domain/ids.ts";
 import { applyChange, applyMutation, type Change, type Mutation } from "../domain/mutation.ts";
 import { err, ok, type Result } from "../domain/result.ts";
 import { activeTrip, completeTrip as completeTripDomain } from "../domain/trip.ts";
-import type { CompletedTrip, EntryStatus, HouseholdData, ListEntry } from "../domain/types.ts";
+import type {
+  CompletedTrip,
+  EntryStatus,
+  HouseholdData,
+  ListEntry,
+  MealIngredient,
+} from "../domain/types.ts";
 import type { AuthError, AuthPort, SessionUser } from "../ports/auth.ts";
 import type {
   BackendError,
@@ -89,6 +97,8 @@ export function describeCommandError(error: CommandError): string {
     case "tripAlreadyInProgress":
     case "noTripInProgress":
     case "tripMismatch":
+    case "duplicateMealName":
+    case "mealNotFound":
       return describeError(error);
   }
 }
@@ -138,6 +148,20 @@ export type Engine = {
   addToList: (itemId: ItemId, note?: string) => CommandResult<EntryId>;
   removeFromList: (entryId: EntryId) => CommandResult;
   setNote: (entryId: EntryId, note: string) => CommandResult;
+  /**
+   * Puts each item on the list, as from a meal checklist. Items already on the list are skipped.
+   * Returns the new entries' ids.
+   */
+  addItemsToList: (itemIds: readonly ItemId[]) => CommandResult<readonly EntryId[]>;
+
+  createMeal: (input: {
+    name: string;
+    ingredients?: readonly MealIngredient[];
+  }) => CommandResult<MealId>;
+  renameMeal: (mealId: MealId, name: string) => CommandResult;
+  /** Replaces the meal's ingredients, in order. */
+  setMealIngredients: (mealId: MealId, ingredients: readonly MealIngredient[]) => CommandResult;
+  deleteMeal: (mealId: MealId) => CommandResult;
 
   startTrip: () => CommandResult<TripId>;
   /** Puts an entry in the cart, or takes it back out. Returns the new status. */
@@ -506,6 +530,33 @@ export function createEngine(deps: EngineDeps): Engine {
 
     setNote: (entryId, note) =>
       commit(() => single({ kind: "setNote", entryId, note, at: clock.now() }, undefined)),
+
+    addItemsToList: (itemIds) =>
+      commit((ctx) => {
+        const onList = new Set(ctx.data.entries.map((e) => e.itemId));
+        const entries = [...new Set(itemIds)]
+          .filter((itemId) => !onList.has(itemId))
+          .map((itemId) => newEntry(ctx, itemId, undefined));
+        return ok({
+          mutations: entries.map((entry): Mutation => ({ kind: "addEntry", entry })),
+          value: entries.map((entry) => entry.id),
+        });
+      }),
+
+    createMeal: (input) =>
+      commit(() => {
+        const id = asMealId(ids.newId());
+        const meal = { id, name: input.name, ingredients: input.ingredients ?? [] };
+        return single({ kind: "createMeal", meal }, id);
+      }),
+
+    renameMeal: (mealId, name) =>
+      commit(() => single({ kind: "renameMeal", mealId, name }, undefined)),
+
+    setMealIngredients: (mealId, ingredients) =>
+      commit(() => single({ kind: "setMealIngredients", mealId, ingredients }, undefined)),
+
+    deleteMeal: (mealId) => commit(() => single({ kind: "deleteMeal", mealId }, undefined)),
 
     startTrip: () =>
       commit((ctx) => {

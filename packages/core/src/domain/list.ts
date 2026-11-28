@@ -1,7 +1,7 @@
 import { findItem } from "./catalog.ts";
 import type { AlreadyOnList, EntryNotFound, ItemNotFound } from "./errors.ts";
 import type { EntryId, Instant, ItemId, UserId } from "./ids.ts";
-import { compareNames } from "./names.ts";
+import { cleanNote, compareNames } from "./names.ts";
 import { err, ok, type Result } from "./result.ts";
 import type { Category, HouseholdData, Item, ListEntry } from "./types.ts";
 
@@ -79,11 +79,6 @@ export function updateEntry(
   };
 }
 
-function cleanNote(raw: string): string | null {
-  const note = raw.trim();
-  return note === "" ? null : note;
-}
-
 // ---- Grouping for the list and shopping screens ----
 
 /** An entry together with its catalog item, ready to display. */
@@ -112,20 +107,33 @@ export function groupEntries(
   data: HouseholdData,
   entries: readonly ListEntry[] = data.entries,
 ): readonly EntryGroup[] {
-  const byCategory = new Map<Category | null, EntryView[]>();
-  for (const entry of entries) {
+  const views = entries.flatMap((entry) => {
     const item = findItem(data, entry.itemId);
-    if (item === undefined) continue;
-    const category = primaryCategory(data, item);
-    const views = byCategory.get(category) ?? [];
-    views.push({ entry, item });
-    byCategory.set(category, views);
+    return item === undefined ? [] : [{ entry, item }];
+  });
+  return groupByCategory(data, views).map(({ category, rows }) => ({ category, entries: rows }));
+}
+
+/**
+ * Groups rows under their item's primary category, in category order, with "Other" (null) last.
+ * Within a group, rows are alphabetical by item name. Empty groups are left out.
+ */
+export function groupByCategory<T extends { readonly item: Item }>(
+  data: HouseholdData,
+  rows: readonly T[],
+): readonly { readonly category: Category | null; readonly rows: readonly T[] }[] {
+  const byCategory = new Map<Category | null, T[]>();
+  for (const row of rows) {
+    const category = primaryCategory(data, row.item);
+    const group = byCategory.get(category) ?? [];
+    group.push(row);
+    byCategory.set(category, group);
   }
   return [...byCategory.entries()]
     .toSorted(([a], [b]) => groupRank(a) - groupRank(b))
-    .map(([category, views]) => ({
+    .map(([category, group]) => ({
       category,
-      entries: views.toSorted((a, b) => compareNames(a.item.name, b.item.name)),
+      rows: group.toSorted((a, b) => compareNames(a.item.name, b.item.name)),
     }));
 }
 

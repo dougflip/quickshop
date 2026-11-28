@@ -21,6 +21,10 @@ export function worksOffline(mutation: Mutation): boolean {
     case "addEntry":
     case "removeEntry":
     case "setNote":
+    case "createMeal":
+    case "renameMeal":
+    case "setMealIngredients":
+    case "deleteMeal":
       return false;
   }
 }
@@ -51,7 +55,11 @@ export async function readSaved(store: LocalStore, userId: UserId): Promise<Save
     ) {
       // Only this module writes the key, with this version, so the shape is known.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      return parsed as SavedHousehold;
+      const saved = parsed as SavedHousehold;
+      // Copies saved before meals existed have none.
+      // oxlint-disable-next-line typescript/no-unnecessary-condition
+      const meals = saved.confirmed.meals ?? [];
+      return { ...saved, confirmed: { ...saved.confirmed, meals } };
     }
   } catch {
     // Unreadable saved data is treated like none: the app loads from the server instead.

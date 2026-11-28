@@ -6,6 +6,7 @@ import {
   asEntryId,
   asInstant,
   asItemId,
+  asMealId,
   asTripId,
   type CategoryId,
   type EntryId,
@@ -37,6 +38,7 @@ export type ContractConnection = {
  * - Home items: Milk [Dairy], Bananas [Produce].
  * - Home list: one entry for Milk, needed, no note, added by Doug, updated before 2030.
  * - No trip in progress.
+ * - No meals.
  * Every call to the setup function must return a fresh, independent world.
  */
 export type ContractWorld = {
@@ -105,6 +107,19 @@ export function backendContract(name: string, setup: () => Promise<ContractWorld
       updatedAt: t(minute),
     });
     return { world, connection, apply, load, entry };
+  }
+
+  async function withTacos(who: ContractPerson = "doug") {
+    const home = await homeAs(who);
+    const meal = {
+      id: asMealId(home.world.newId()),
+      name: "Tacos",
+      ingredients: [
+        { itemId: home.world.items.bananas, note: "2" },
+        { itemId: home.world.items.milk, note: null },
+      ],
+    };
+    return { ...home, meal };
   }
 
   async function shopping(who: ContractPerson = "doug") {
@@ -202,6 +217,7 @@ export function backendContract(name: string, setup: () => Promise<ContractWorld
           }),
         ]);
         expect(data.shop).toEqual({ kind: "planning" });
+        expect(data.meals).toEqual([]);
       });
 
       it("refuses access to a household the user is not in", async () => {
@@ -354,6 +370,113 @@ export function backendContract(name: string, setup: () => Promise<ContractWorld
       });
     });
 
+    describe("meal mutations", () => {
+      it("creates a meal once, ingredients in order; replaying it is ignored", async () => {
+        const { apply, load, meal } = await withTacos();
+        expect(expectOk(await apply({ kind: "createMeal", meal }))).toBe("applied");
+        expect(expectOk(await apply({ kind: "createMeal", meal }))).toBe("ignored");
+        expect((await load()).meals).toEqual([meal]);
+      });
+
+      it("normalizes the name and notes, and keeps the first of a repeated item", async () => {
+        const { world, apply, load, meal } = await withTacos();
+        const { bananas, milk } = world.items;
+        expectOk(
+          await apply({
+            kind: "createMeal",
+            meal: {
+              ...meal,
+              name: "  Taco   night ",
+              ingredients: [
+                { itemId: milk, note: "  1 cup " },
+                { itemId: bananas, note: "   " },
+                { itemId: milk, note: "ignored" },
+              ],
+            },
+          }),
+        );
+        expect((await load()).meals).toEqual([
+          {
+            id: meal.id,
+            name: "Taco night",
+            ingredients: [
+              { itemId: milk, note: "1 cup" },
+              { itemId: bananas, note: null },
+            ],
+          },
+        ]);
+      });
+
+      it("rejects a duplicate meal name and a blank one", async () => {
+        const { world, apply, meal } = await withTacos();
+        expectOk(await apply({ kind: "createMeal", meal }));
+        const duplicate = await apply({
+          kind: "createMeal",
+          meal: { id: asMealId(world.newId()), name: " TACOS", ingredients: [] },
+        });
+        expect(expectErr(duplicate)).toEqual({
+          kind: "rejected",
+          reason: { kind: "duplicateMealName", existingMealId: meal.id },
+        });
+        const blank = await apply({ kind: "renameMeal", mealId: meal.id, name: "  " });
+        expect(expectErr(blank)).toEqual({ kind: "rejected", reason: { kind: "emptyName" } });
+      });
+
+      it("renames a meal and replaces its ingredients", async () => {
+        const { world, apply, load, meal } = await withTacos("alex");
+        expectOk(await apply({ kind: "createMeal", meal }));
+        expect(
+          expectOk(await apply({ kind: "renameMeal", mealId: meal.id, name: "Taco night" })),
+        ).toBe("applied");
+        const ingredients = [{ itemId: world.items.milk, note: "1 cup" }];
+        expect(
+          expectOk(await apply({ kind: "setMealIngredients", mealId: meal.id, ingredients })),
+        ).toBe("applied");
+        expect((await load()).meals).toEqual([{ id: meal.id, name: "Taco night", ingredients }]);
+      });
+
+      it("ignores ingredients naming an item that no longer exists", async () => {
+        const { world, apply, load, meal } = await withTacos();
+        expectOk(await apply({ kind: "createMeal", meal }));
+        const ingredients = [{ itemId: asItemId(world.newId()), note: null }];
+        expect(
+          expectOk(await apply({ kind: "setMealIngredients", mealId: meal.id, ingredients })),
+        ).toBe("ignored");
+        expect((await load()).meals).toEqual([meal]);
+      });
+
+      it("removes a deleted item from the meal, keeping the meal", async () => {
+        const { world, apply, load, meal } = await withTacos();
+        expectOk(await apply({ kind: "createMeal", meal }));
+        expectOk(await apply({ kind: "deleteItem", itemId: world.items.bananas }));
+        expect((await load()).meals).toEqual([
+          { ...meal, ingredients: [{ itemId: world.items.milk, note: null }] },
+        ]);
+      });
+
+      it("deletes a meal, keeping its items; replaying it is ignored", async () => {
+        const { apply, load, meal } = await withTacos();
+        expectOk(await apply({ kind: "createMeal", meal }));
+        const mutation: Mutation = { kind: "deleteMeal", mealId: meal.id };
+        expect(expectOk(await apply(mutation))).toBe("applied");
+        expect(expectOk(await apply(mutation))).toBe("ignored");
+        const data = await load();
+        expect(data.meals).toEqual([]);
+        expect(data.items).toHaveLength(2);
+      });
+
+      it("ignores changes to a meal that no longer exists", async () => {
+        const { world, apply } = await homeAs("doug");
+        const missing = asMealId(world.newId());
+        expect(expectOk(await apply({ kind: "renameMeal", mealId: missing, name: "X" }))).toBe(
+          "ignored",
+        );
+        expect(
+          expectOk(await apply({ kind: "setMealIngredients", mealId: missing, ingredients: [] })),
+        ).toBe("ignored");
+      });
+    });
+
     describe("trips", () => {
       it("starts a trip; replaying it is ignored; a second trip is rejected", async () => {
         const { world, apply, load, trip } = await shopping("alex");
@@ -467,6 +590,40 @@ export function backendContract(name: string, setup: () => Promise<ContractWorld
         expectOk(await apply({ kind: "addEntry", entry: added }));
         await vi.waitFor(
           () => expect(changes).toContainEqual({ kind: "entrySaved", entry: added }),
+          waitLong,
+        );
+      });
+
+      it("sends a meal with its ingredients when it or one of its items changes", async () => {
+        const { world, apply } = await homeAs("doug");
+        const alex = await signedIn(world, "alex");
+        const changes: Change[] = [];
+        await listen(alex, world.householdId, (c) => changes.push(c));
+        const meal = {
+          id: asMealId(world.newId()),
+          name: "Tacos",
+          ingredients: [
+            { itemId: world.items.bananas, note: "2" },
+            { itemId: world.items.milk, note: null },
+          ],
+        };
+        expectOk(await apply({ kind: "createMeal", meal }));
+        await vi.waitFor(
+          () => expect(changes).toContainEqual({ kind: "mealSaved", meal }),
+          waitLong,
+        );
+        expectOk(await apply({ kind: "deleteItem", itemId: world.items.bananas }));
+        await vi.waitFor(
+          () =>
+            expect(changes).toContainEqual({
+              kind: "mealSaved",
+              meal: { ...meal, ingredients: [{ itemId: world.items.milk, note: null }] },
+            }),
+          waitLong,
+        );
+        expectOk(await apply({ kind: "deleteMeal", mealId: meal.id }));
+        await vi.waitFor(
+          () => expect(changes).toContainEqual({ kind: "mealDeleted", mealId: meal.id }),
           waitLong,
         );
       });

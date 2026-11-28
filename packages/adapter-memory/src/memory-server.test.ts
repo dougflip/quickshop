@@ -60,6 +60,7 @@ const seed: MemorySeed = {
             updatedAt: asInstant(Date.UTC(2026, 0, 1)),
           },
         ],
+        meals: [],
         shop: { kind: "planning" },
       },
     },

@@ -144,6 +144,14 @@ describe("editing offline", () => {
       ok: false,
       error: { kind: "offline" },
     });
+    expect(doug.engine.createMeal({ name: "Stir fry" })).toEqual({
+      ok: false,
+      error: { kind: "offline" },
+    });
+    expect(doug.engine.addItemsToList([sampleItemId("Butter")])).toEqual({
+      ok: false,
+      error: { kind: "offline" },
+    });
     expect(ready(doug).pendingCount).toBe(0);
   });
 

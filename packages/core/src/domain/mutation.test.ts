@@ -7,11 +7,12 @@ import {
   expectErr,
   expectOk,
   item,
+  meal,
   sampleHousehold,
   shoppingHousehold,
   trip1,
 } from "./fixtures.test-support.ts";
-import { asEntryId, asItemId } from "./ids.ts";
+import { asEntryId, asItemId, asMealId } from "./ids.ts";
 import { applyChange, applyMutation, changesBetween, type Change } from "./mutation.ts";
 
 describe("applyMutation", () => {
@@ -99,6 +100,51 @@ describe("applyMutation", () => {
   });
 });
 
+describe("applyMutation for meals", () => {
+  it("creates a meal once; replaying it is ignored", () => {
+    const created = { id: asMealId("tacos"), name: "Tacos", ingredients: [] };
+    const first = expectOk(
+      applyMutation(sampleHousehold(), { kind: "createMeal", meal: created }, doug),
+    );
+    expect(first.outcome).toBe("applied");
+    const again = expectOk(applyMutation(first.data, { kind: "createMeal", meal: created }, doug));
+    expect(again.outcome).toBe("ignored");
+  });
+
+  it("ignores changes to a meal that no longer exists", () => {
+    const gone = asMealId("gone");
+    for (const mutation of [
+      { kind: "renameMeal", mealId: gone, name: "X" },
+      { kind: "setMealIngredients", mealId: gone, ingredients: [] },
+      { kind: "deleteMeal", mealId: gone },
+    ] as const) {
+      expect(expectOk(applyMutation(sampleHousehold(), mutation, doug)).outcome).toBe("ignored");
+    }
+  });
+
+  it("ignores ingredients that include an item that no longer exists", () => {
+    const result = applyMutation(
+      sampleHousehold(),
+      {
+        kind: "setMealIngredients",
+        mealId: meal.smoothie,
+        ingredients: [{ itemId: asItemId("gone"), note: null }],
+      },
+      doug,
+    );
+    expect(expectOk(result).outcome).toBe("ignored");
+  });
+
+  it("returns a duplicate meal name as an error", () => {
+    const result = applyMutation(
+      sampleHousehold(),
+      { kind: "renameMeal", mealId: meal.smoothie, name: "Salmon Dinner" },
+      doug,
+    );
+    expect(expectErr(result).kind).toBe("duplicateMealName");
+  });
+});
+
 describe("changesBetween and applyChange", () => {
   it("replaying the changes between two versions turns the first into the second", () => {
     const before = shoppingHousehold();
@@ -115,12 +161,19 @@ describe("changesBetween and applyChange", () => {
         doug,
       ),
     ).data;
+    after = expectOk(
+      applyMutation(after, { kind: "deleteMeal", mealId: meal.smoothie }, doug),
+    ).data;
+    after = expectOk(applyMutation(after, { kind: "deleteItem", itemId: item.salmon }, doug)).data;
 
     const changes = changesBetween(before, after);
     expect(changes.map((c) => c.kind).toSorted()).toEqual([
       "entryDeleted",
       "entrySaved",
       "itemDeleted",
+      "itemDeleted",
+      "mealDeleted",
+      "mealSaved",
     ]);
     expect(changes.reduce(applyChange, before)).toEqual(after);
   });
