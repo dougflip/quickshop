@@ -501,7 +501,7 @@ textarea.field {
 /* ---- 8c: tabs and the catalog ---- */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--bg);
@@ -632,4 +632,65 @@ textarea.field {
   margin: 0 0 6px;
   color: var(--muted);
   font-size: 14px;
+}
+
+/* ---- 10c: meals ---- */
+.mealrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.mealrow .shoprow {
+  flex: 1;
+  border-bottom: 0;
+}
+.edit,
+.link {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font-weight: 700;
+  font-size: 15px;
+  padding: 8px 4px;
+}
+.shoprow:disabled {
+  opacity: 0.5;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bar .hint {
+  margin: 0;
+}
+.ings {
+  display: grid;
+}
+.ing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ing .nm {
+  flex: 1;
+  font-size: 16px;
+}
+.field.small {
+  width: 110px;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 15px;
+}
+.addbox.flush {
+  padding: 0;
+}
+.addbox.flush .sugg {
+  left: 0;
+  right: 0;
 }
