@@ -52,12 +52,12 @@ Every table that belongs to a household carries `household_id`, even where it co
 
 ### `categories`
 
-| column         | type    | notes                                                                                                                                          |
-| -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`           | uuid PK |                                                                                                                                                |
-| `household_id` | uuid FK |                                                                                                                                                |
-| `name`         | text    | unique per household                                                                                                                           |
-| `position`     | int     | one fixed order for MVP, set by hand in the seed to match our usual store. It sets the order groups appear in on the list and shopping screens |
+| column         | type    | notes                                                                                                                          |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id`           | uuid PK |                                                                                                                                |
+| `household_id` | uuid FK |                                                                                                                                |
+| `name`         | text    | unique per household, ignoring case                                                                                            |
+| `position`     | int     | the shelf order, edited in the app (Catalog → Categories). It sets the order groups appear in on the list and shopping screens |
 
 ### `items` (the catalog)
 
@@ -182,7 +182,7 @@ Ids are branded strings (`string & { __brand: 'ItemId' }`) so they can't be mixe
 
 ## Access rules
 
-One Postgres function, `is_member(household_id)`, which checks `household_members` for the signed-in user. Every table's rules call it for select, insert, update and delete. Sign-ups are disabled and the seed script creates the two accounts, the "Home" household and the default categories.
+One Postgres function, `is_member(household_id)`, which checks `household_members` for the signed-in user. Every table's rules call it for select, insert, update and delete. Sign-ups are disabled and the seed script creates the two accounts, the "Home" household and the starting categories, which members can then edit.
 
 ## Live updates
 
@@ -198,16 +198,16 @@ The app subscribes, filtered by `household_id`, to changes on:
 
 ## Screen → data
 
-| Mockup screen    | Reads                                                                                   | Writes                                                           |
-| ---------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Sign in          | auth, `profiles`, first `household_members` row                                         | none                                                             |
-| List             | `list_entries` + `items` + primary `item_categories`/`categories`, the trip in progress | add/remove entry, edit note, create item                         |
-| Quick-add search | `items` (by name)                                                                       | new `items` + `item_categories` + `list_entries`                 |
-| Catalog          | `items`, `item_categories`, `categories`, `list_entries` (to show "On list")            | edit/delete item, set categories, add/remove from list           |
-| Shopping         | `list_entries`, trip in progress                                                        | `startTrip`, `setEntryStatus`, `completeTrip` (all work offline) |
-| Trip summary     | the just-completed trip's `trip_items` (kept locally)                                   | none                                                             |
-| Meals            | `meals`, `meal_items` + `items`                                                         | create/rename/delete meal; add/remove ingredient, edit its note  |
-| Meal checklist   | chosen `meals`' `meal_items` + `items`, `list_entries` (to grey out "On list")          | add entry, once per ticked item (the existing mutation)          |
+| Mockup screen    | Reads                                                                                   | Writes                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Sign in          | auth, `profiles`, first `household_members` row                                         | none                                                                                         |
+| List             | `list_entries` + `items` + primary `item_categories`/`categories`, the trip in progress | add/remove entry, edit note, create item                                                     |
+| Quick-add search | `items` (by name)                                                                       | new `items` + `item_categories` + `list_entries`                                             |
+| Catalog          | `items`, `item_categories`, `categories`, `list_entries` (to show "On list")            | edit/delete item, set categories, add/remove from list, add/rename/reorder/delete categories |
+| Shopping         | `list_entries`, trip in progress                                                        | `startTrip`, `setEntryStatus`, `completeTrip` (all work offline)                             |
+| Trip summary     | the just-completed trip's `trip_items` (kept locally)                                   | none                                                                                         |
+| Meals            | `meals`, `meal_items` + `items`                                                         | create/rename/delete meal; add/remove ingredient, edit its note                              |
+| Meal checklist   | chosen `meals`' `meal_items` + `items`, `list_entries` (to grey out "On list")          | add entry, once per ticked item (the existing mutation)                                      |
 
 ## Later, not MVP
 
@@ -215,6 +215,5 @@ The app subscribes, filtered by `household_id`, to changes on:
 - **Item location per store**: `item_store_locations (store_id, item_id, aisle, position)`. `items` stays as it is. The shopping screen sorts by item location when one exists, then by the store's category order, then by the default order.
 - **Household picker** for people in more than one household. The tables already support it.
 - **Trip history screen**: reads `shopping_trips` + `trip_items`.
-- **Editable/reorderable categories**: `categories.position` already exists.
 - **Which meal an entry is for** ("for Tacos" on the list and in trip history): an optional link from `list_entries` to the meal(s), set to null when a meal is deleted, plus a copied meal name on `trip_items`. Purely additive: old entries and trips just have no meal.
 - **Saved meal plans** (this week's meals, visible to both): a `meal_plans` table. Choosing meals is one-time for now.

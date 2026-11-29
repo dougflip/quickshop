@@ -5,6 +5,7 @@ export * from "./domain/types.ts";
 export * from "./domain/errors.ts";
 export * from "./domain/names.ts";
 export * from "./domain/catalog.ts";
+export * from "./domain/categories.ts";
 export * from "./domain/list.ts";
 export * from "./domain/meals.ts";
 export * from "./domain/trip.ts";

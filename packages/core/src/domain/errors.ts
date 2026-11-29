@@ -10,6 +10,10 @@ export type DuplicateMealName = {
   readonly kind: "duplicateMealName";
   readonly existingMealId: MealId;
 };
+export type DuplicateCategoryName = {
+  readonly kind: "duplicateCategoryName";
+  readonly existingCategoryId: CategoryId;
+};
 export type MealNotFound = { readonly kind: "mealNotFound"; readonly mealId: MealId };
 export type ItemNotFound = { readonly kind: "itemNotFound"; readonly itemId: ItemId };
 export type CategoryNotFound = {
@@ -41,7 +45,8 @@ export type DomainError =
   | NoTripInProgress
   | TripMismatch
   | DuplicateMealName
-  | MealNotFound;
+  | MealNotFound
+  | DuplicateCategoryName;
 
 /** A short message a UI can show as-is. */
 export function describeError(error: DomainError): string {
@@ -68,5 +73,7 @@ export function describeError(error: DomainError): string {
       return "A meal with that name already exists.";
     case "mealNotFound":
       return "That meal no longer exists.";
+    case "duplicateCategoryName":
+      return "A category with that name already exists.";
   }
 }

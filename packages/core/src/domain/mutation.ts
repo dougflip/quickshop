@@ -1,4 +1,11 @@
 import { createItem, deleteItem, renameItem, setItemCategories } from "./catalog.ts";
+import {
+  createCategory,
+  findCategory,
+  renameCategory,
+  reorderCategories,
+  withoutCategory,
+} from "./categories.ts";
 import type { DomainError } from "./errors.ts";
 import type { CategoryId, EntryId, Instant, ItemId, MealId, TripId, UserId } from "./ids.ts";
 import { addToList, removeFromList, setNote } from "./list.ts";
@@ -7,6 +14,7 @@ import { ok, type Result } from "./result.ts";
 import { setEntryStatus, startTrip } from "./trip.ts";
 import type {
   ActiveTrip,
+  Category,
   EntryStatus,
   HouseholdData,
   Item,
@@ -60,7 +68,14 @@ export type Mutation =
       readonly mealId: MealId;
       readonly ingredients: readonly MealIngredient[];
     }
-  | { readonly kind: "deleteMeal"; readonly mealId: MealId };
+  | { readonly kind: "deleteMeal"; readonly mealId: MealId }
+  /** Added after every other category, so both sides agree on its position. */
+  | { readonly kind: "createCategory"; readonly categoryId: CategoryId; readonly name: string }
+  | { readonly kind: "renameCategory"; readonly categoryId: CategoryId; readonly name: string }
+  /** The whole order, first to last. Categories left out follow in their current order. */
+  | { readonly kind: "reorderCategories"; readonly categoryIds: readonly CategoryId[] }
+  /** Also takes the category off every item that has it. */
+  | { readonly kind: "deleteCategory"; readonly categoryId: CategoryId };
 
 /** A committed row-level change, as a backend's live feed reports it. */
 export type Change =
@@ -70,7 +85,9 @@ export type Change =
   | { readonly kind: "entryDeleted"; readonly entryId: EntryId }
   | { readonly kind: "shopChanged"; readonly shop: ShopState }
   | { readonly kind: "mealSaved"; readonly meal: Meal }
-  | { readonly kind: "mealDeleted"; readonly mealId: MealId };
+  | { readonly kind: "mealDeleted"; readonly mealId: MealId }
+  | { readonly kind: "categorySaved"; readonly category: Category }
+  | { readonly kind: "categoryDeleted"; readonly categoryId: CategoryId };
 
 /**
  * `applied`: the mutation changed something.
@@ -164,6 +181,17 @@ function run(
       return setMealIngredients(data, mutation);
     case "deleteMeal":
       return deleteMeal(data, mutation);
+    case "createCategory":
+      if (findCategory(data, mutation.categoryId) !== undefined) return ok(data);
+      return createCategory(data, { id: mutation.categoryId, name: mutation.name });
+    case "renameCategory":
+      // Renaming one that was deleted meanwhile is a stale change, not a conflict.
+      if (findCategory(data, mutation.categoryId) === undefined) return ok(data);
+      return renameCategory(data, mutation);
+    case "reorderCategories":
+      return reorderCategories(data, mutation);
+    case "deleteCategory":
+      return ok(withoutCategory(data, mutation.categoryId));
   }
 }
 
@@ -182,6 +210,7 @@ function isExpectedOnReplay(error: DomainError): boolean {
     case "alreadyOnList":
     case "tripAlreadyInProgress":
     case "duplicateMealName":
+    case "duplicateCategoryName":
       return false;
   }
 }
@@ -213,6 +242,18 @@ export function changesBetween(before: HouseholdData, after: HouseholdData): Cha
   for (const meal of before.meals) {
     if (!afterMeals.has(meal.id)) changes.push({ kind: "mealDeleted", mealId: meal.id });
   }
+  const beforeCategories = new Map(before.categories.map((c) => [c.id, c]));
+  const afterCategories = new Set(after.categories.map((c) => c.id));
+  for (const category of after.categories) {
+    if (beforeCategories.get(category.id) !== category) {
+      changes.push({ kind: "categorySaved", category });
+    }
+  }
+  for (const category of before.categories) {
+    if (!afterCategories.has(category.id)) {
+      changes.push({ kind: "categoryDeleted", categoryId: category.id });
+    }
+  }
   if (before.shop !== after.shop) changes.push({ kind: "shopChanged", shop: after.shop });
   return changes;
 }
@@ -234,6 +275,12 @@ export function applyChange(data: HouseholdData, change: Change): HouseholdData 
       return { ...data, meals: upsert(data.meals, change.meal) };
     case "mealDeleted":
       return { ...data, meals: data.meals.filter((m) => m.id !== change.mealId) };
+    case "categorySaved":
+      return { ...data, categories: upsert(data.categories, change.category) };
+    case "categoryDeleted":
+      // The server also sends each item it took the category off; this keeps them consistent
+      // whichever arrives first.
+      return withoutCategory(data, change.categoryId);
   }
 }
 

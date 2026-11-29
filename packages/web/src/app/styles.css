@@ -699,3 +699,35 @@ textarea.field {
   left: 0;
   right: 0;
 }
+
+/* ---- M11: editing categories ---- */
+.heads {
+  display: flex;
+  gap: 8px;
+}
+.cats {
+  display: grid;
+}
+.cat {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--line);
+}
+.cat .main {
+  padding: 6px 0;
+}
+.cat .nm {
+  font-size: 16px;
+}
+.cat .icon:disabled {
+  opacity: 0.3;
+}
+.field.small.grow {
+  flex: 1;
+  width: auto;
+}
+.bar .field {
+  flex: 1;
+}

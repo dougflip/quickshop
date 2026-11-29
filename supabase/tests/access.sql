@@ -83,6 +83,22 @@ exception when foreign_key_violation or insufficient_privilege then
   insert into checks values ('items cannot use another household''s category', true);
 end $$;
 
+-- Categories
+insert into public.categories (id, household_id, name, position) values
+  ('c0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000001', 'Bakery', 2);
+update public.categories set position = 3 where id = 'c0000000-0000-0000-0000-000000000003';
+insert into checks values
+  ('members add and reorder categories',
+   (select position from public.categories where id = 'c0000000-0000-0000-0000-000000000003') = 3);
+
+do $$ begin
+  insert into public.categories (id, household_id, name, position)
+    values ('c0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'DAIRY', 4);
+  insert into checks values ('category names are unique ignoring case', false);
+exception when unique_violation then
+  insert into checks values ('category names are unique ignoring case', true);
+end $$;
+
 -- Meals
 insert into public.meals (id, household_id, name) values
   ('90000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'Smoothie');
@@ -163,6 +179,27 @@ do $$ begin
   insert into checks values ('non-member cannot write to another household', false);
 exception when insufficient_privilege then
   insert into checks values ('non-member cannot write to another household', true);
+end $$;
+
+do $$ begin
+  insert into public.categories (id, household_id, name, position)
+    values ('c0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000001', 'Sneaky', 9);
+  insert into checks values ('non-member cannot add a category to another household', false);
+exception when insufficient_privilege then
+  insert into checks values ('non-member cannot add a category to another household', true);
+end $$;
+
+do $$
+declare
+  touched integer;
+  n integer;
+begin
+  update public.categories set name = 'Hacked' where id = 'c0000000-0000-0000-0000-000000000001';
+  get diagnostics touched = row_count;
+  delete from public.categories where id = 'c0000000-0000-0000-0000-000000000002';
+  get diagnostics n = row_count;
+  insert into checks values
+    ('non-member cannot rename or delete another household''s category', touched + n = 0);
 end $$;
 
 -- ---- Doug again: complete the trip ----

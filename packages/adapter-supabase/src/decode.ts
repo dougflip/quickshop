@@ -191,6 +191,13 @@ function domainError(value: unknown, what: string): DomainError {
       return { kind: "alreadyOnList", entryId: asEntryId(text(f["entryId"], `${what}.entryId`)) };
     case "tripAlreadyInProgress":
       return { kind: "tripAlreadyInProgress", trip: trip(f["trip"], `${what}.trip`) };
+    case "duplicateCategoryName":
+      return {
+        kind: "duplicateCategoryName",
+        existingCategoryId: asCategoryId(
+          text(f["existingCategoryId"], `${what}.existingCategoryId`),
+        ),
+      };
     case "duplicateMealName":
       return {
         kind: "duplicateMealName",
@@ -230,6 +237,13 @@ export function decodeChange(value: unknown): Change {
       return { kind: "shopChanged", shop: shop(f["shop"], "change.shop") };
     case "mealSaved":
       return { kind: "mealSaved", meal: meal(f["meal"], "change.meal") };
+    case "categorySaved":
+      return { kind: "categorySaved", category: category(f["category"], "change.category") };
+    case "categoryDeleted":
+      return {
+        kind: "categoryDeleted",
+        categoryId: asCategoryId(text(f["categoryId"], "change.categoryId")),
+      };
     case "mealDeleted":
       return { kind: "mealDeleted", mealId: asMealId(text(f["mealId"], "change.mealId")) };
     default:

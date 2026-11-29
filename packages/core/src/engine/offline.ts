@@ -25,6 +25,10 @@ export function worksOffline(mutation: Mutation): boolean {
     case "renameMeal":
     case "setMealIngredients":
     case "deleteMeal":
+    case "createCategory":
+    case "renameCategory":
+    case "reorderCategories":
+    case "deleteCategory":
       return false;
   }
 }

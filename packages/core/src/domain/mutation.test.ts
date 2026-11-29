@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   alex,
   at,
+  cat,
   doug,
   entry,
   expectErr,
@@ -12,7 +13,7 @@ import {
   shoppingHousehold,
   trip1,
 } from "./fixtures.test-support.ts";
-import { asEntryId, asItemId, asMealId } from "./ids.ts";
+import { asCategoryId, asEntryId, asItemId, asMealId } from "./ids.ts";
 import { applyChange, applyMutation, changesBetween, type Change } from "./mutation.ts";
 
 describe("applyMutation", () => {
@@ -145,6 +146,52 @@ describe("applyMutation for meals", () => {
   });
 });
 
+describe("applyMutation for categories", () => {
+  it("creates a category once, after the others; replaying it is ignored", () => {
+    const mutation = {
+      kind: "createCategory",
+      categoryId: asCategoryId("snacks"),
+      name: "Snacks",
+    } as const;
+    const first = expectOk(applyMutation(sampleHousehold(), mutation, doug));
+    expect(first.outcome).toBe("applied");
+    expect(first.data.categories.at(-1)).toEqual({
+      id: mutation.categoryId,
+      name: "Snacks",
+      position: 3,
+    });
+    expect(expectOk(applyMutation(first.data, mutation, doug)).outcome).toBe("ignored");
+  });
+
+  it("ignores renaming or deleting a category that no longer exists", () => {
+    const gone = asCategoryId("gone");
+    for (const mutation of [
+      { kind: "renameCategory", categoryId: gone, name: "X" },
+      { kind: "deleteCategory", categoryId: gone },
+    ] as const) {
+      expect(expectOk(applyMutation(sampleHousehold(), mutation, doug)).outcome).toBe("ignored");
+    }
+  });
+
+  it("ignores an order that is already in place", () => {
+    const result = applyMutation(
+      sampleHousehold(),
+      { kind: "reorderCategories", categoryIds: [cat.produce, cat.dairy, cat.frozen] },
+      doug,
+    );
+    expect(expectOk(result).outcome).toBe("ignored");
+  });
+
+  it("returns a duplicate category name as an error", () => {
+    const result = applyMutation(
+      sampleHousehold(),
+      { kind: "renameCategory", categoryId: cat.dairy, name: "produce" },
+      doug,
+    );
+    expect(expectErr(result).kind).toBe("duplicateCategoryName");
+  });
+});
+
 describe("changesBetween and applyChange", () => {
   it("replaying the changes between two versions turns the first into the second", () => {
     const before = shoppingHousehold();
@@ -176,6 +223,38 @@ describe("changesBetween and applyChange", () => {
       "mealSaved",
     ]);
     expect(changes.reduce(applyChange, before)).toEqual(after);
+  });
+
+  it("reports category changes, and the items a deleted category was taken off", () => {
+    const before = sampleHousehold();
+    let after = expectOk(
+      applyMutation(before, { kind: "deleteCategory", categoryId: cat.dairy }, doug),
+    ).data;
+    after = expectOk(
+      applyMutation(
+        after,
+        { kind: "renameCategory", categoryId: cat.frozen, name: "Freezer" },
+        doug,
+      ),
+    ).data;
+    after = expectOk(
+      applyMutation(after, { kind: "reorderCategories", categoryIds: [cat.frozen] }, doug),
+    ).data;
+    const changes = changesBetween(before, after);
+    expect(changes.map((c) => c.kind).toSorted()).toEqual([
+      "categoryDeleted",
+      "categorySaved",
+      "categorySaved",
+      "itemSaved",
+      "itemSaved",
+      "itemSaved",
+    ]);
+    expect(changes.reduce(applyChange, before)).toEqual(after);
+  });
+
+  it("takes a deleted category off items even before their own changes arrive", () => {
+    const data = applyChange(sampleHousehold(), { kind: "categoryDeleted", categoryId: cat.dairy });
+    expect(data.items.some((i) => i.categoryIds.includes(cat.dairy))).toBe(false);
   });
 
   it("is harmless to apply twice", () => {

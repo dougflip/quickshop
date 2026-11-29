@@ -70,6 +70,10 @@ function expectErr<T, E>(result: Result<T, E>): E {
   throw new Error(`expected an error, got ${JSON.stringify(result.value)}`);
 }
 
+/** Category names in position order. */
+const order = (data: { categories: readonly { name: string; position: number }[] }) =>
+  data.categories.toSorted((a, b) => a.position - b.position).map((c) => c.name);
+
 /** Live changes can take a moment on a real backend. */
 const waitLong = { timeout: 10_000, interval: 50 };
 
@@ -477,6 +481,117 @@ export function backendContract(name: string, setup: () => Promise<ContractWorld
       });
     });
 
+    describe("category mutations", () => {
+      it("creates a category once, after the others; replaying it is ignored", async () => {
+        const { world, apply, load } = await homeAs("alex");
+        const categoryId = asCategoryId(world.newId());
+        const mutation: Mutation = { kind: "createCategory", categoryId, name: "  Frozen   food " };
+        expect(expectOk(await apply(mutation))).toBe("applied");
+        expect(expectOk(await apply(mutation))).toBe("ignored");
+        const data = await load();
+        expect(data.categories).toContainEqual({
+          id: categoryId,
+          name: "Frozen food",
+          position: 2,
+        });
+        expect(order(data)).toEqual(["Produce", "Dairy", "Frozen food"]);
+      });
+
+      it("rejects a duplicate category name and a blank one", async () => {
+        const { world, apply } = await homeAs("doug");
+        const duplicate = await apply({
+          kind: "createCategory",
+          categoryId: asCategoryId(world.newId()),
+          name: " DAIRY",
+        });
+        expect(expectErr(duplicate)).toEqual({
+          kind: "rejected",
+          reason: { kind: "duplicateCategoryName", existingCategoryId: world.categories.dairy },
+        });
+        const renamed = await apply({
+          kind: "renameCategory",
+          categoryId: world.categories.dairy,
+          name: "produce",
+        });
+        expect(expectErr(renamed)).toEqual({
+          kind: "rejected",
+          reason: { kind: "duplicateCategoryName", existingCategoryId: world.categories.produce },
+        });
+        const blank = await apply({
+          kind: "renameCategory",
+          categoryId: world.categories.dairy,
+          name: "  ",
+        });
+        expect(expectErr(blank)).toEqual({ kind: "rejected", reason: { kind: "emptyName" } });
+      });
+
+      it("renames a category, keeping its place", async () => {
+        const { world, apply, load } = await homeAs("doug");
+        const { dairy } = world.categories;
+        expect(
+          expectOk(
+            await apply({ kind: "renameCategory", categoryId: dairy, name: "Dairy & eggs" }),
+          ),
+        ).toBe("applied");
+        expect((await load()).categories).toContainEqual({
+          id: dairy,
+          name: "Dairy & eggs",
+          position: 1,
+        });
+      });
+
+      it("reorders categories; the same order again is ignored", async () => {
+        const { world, apply, load } = await homeAs("doug");
+        const { produce, dairy } = world.categories;
+        const extra = asCategoryId(world.newId());
+        expectOk(await apply({ kind: "createCategory", categoryId: extra, name: "Bakery" }));
+        // Bakery is left out, so it follows in its old place; the unknown id is skipped.
+        const mutation: Mutation = {
+          kind: "reorderCategories",
+          categoryIds: [asCategoryId(world.newId()), dairy, produce, dairy],
+        };
+        expect(expectOk(await apply(mutation))).toBe("applied");
+        expect(expectOk(await apply(mutation))).toBe("ignored");
+        const data = await load();
+        expect(order(data)).toEqual(["Dairy", "Produce", "Bakery"]);
+        expect(data.categories.map((c) => c.position).toSorted((a, b) => a - b)).toEqual([0, 1, 2]);
+      });
+
+      it("deletes a category, taking it off items but keeping them; replaying it is ignored", async () => {
+        const { world, apply, load } = await homeAs("doug");
+        const { produce, dairy } = world.categories;
+        expectOk(
+          await apply({
+            kind: "setItemCategories",
+            itemId: world.items.milk,
+            categoryIds: [dairy, produce],
+          }),
+        );
+        const mutation: Mutation = { kind: "deleteCategory", categoryId: dairy };
+        expect(expectOk(await apply(mutation))).toBe("applied");
+        expect(expectOk(await apply(mutation))).toBe("ignored");
+        const data = await load();
+        expect(data.categories.map((c) => c.id)).toEqual([produce]);
+        expect(
+          data.items
+            .toSorted((a, b) => a.name.localeCompare(b.name))
+            .map((i) => [i.name, i.categoryIds]),
+        ).toEqual([
+          ["Bananas", [produce]],
+          ["Milk", [produce]],
+        ]);
+        expect(data.entries).toHaveLength(1);
+      });
+
+      it("ignores renaming a category that no longer exists", async () => {
+        const { world, apply } = await homeAs("doug");
+        const missing = asCategoryId(world.newId());
+        expect(
+          expectOk(await apply({ kind: "renameCategory", categoryId: missing, name: "X" })),
+        ).toBe("ignored");
+      });
+    });
+
     describe("trips", () => {
       it("starts a trip; replaying it is ignored; a second trip is rejected", async () => {
         const { world, apply, load, trip } = await shopping("alex");
@@ -626,6 +741,41 @@ export function backendContract(name: string, setup: () => Promise<ContractWorld
           () => expect(changes).toContainEqual({ kind: "mealDeleted", mealId: meal.id }),
           waitLong,
         );
+      });
+
+      it("sends categories as they change, and the items a deleted one was taken off", async () => {
+        const { world, apply } = await homeAs("doug");
+        const alex = await signedIn(world, "alex");
+        const changes: Change[] = [];
+        await listen(alex, world.householdId, (c) => changes.push(c));
+        const { produce, dairy } = world.categories;
+        const categoryId = asCategoryId(world.newId());
+        expectOk(await apply({ kind: "createCategory", categoryId, name: "Bakery" }));
+        await vi.waitFor(
+          () =>
+            expect(changes).toContainEqual({
+              kind: "categorySaved",
+              category: { id: categoryId, name: "Bakery", position: 2 },
+            }),
+          waitLong,
+        );
+        expectOk(await apply({ kind: "reorderCategories", categoryIds: [dairy, produce] }));
+        await vi.waitFor(
+          () =>
+            expect(changes).toContainEqual({
+              kind: "categorySaved",
+              category: { id: produce, name: "Produce", position: 1 },
+            }),
+          waitLong,
+        );
+        expectOk(await apply({ kind: "deleteCategory", categoryId: dairy }));
+        await vi.waitFor(() => {
+          expect(changes).toContainEqual({ kind: "categoryDeleted", categoryId: dairy });
+          expect(changes).toContainEqual({
+            kind: "itemSaved",
+            item: { id: world.items.milk, name: "Milk", categoryIds: [] },
+          });
+        }, waitLong);
       });
 
       it("stops after unsubscribing", async () => {

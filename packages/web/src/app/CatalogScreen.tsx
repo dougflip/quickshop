@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { useCommandFeedback } from "../hooks.ts";
 import { orderedCategories } from "./categories.ts";
+import { CategoriesSheet } from "./CategoriesSheet.tsx";
 import { plural } from "./format.ts";
 import { ItemSheet, type EditItem, type NewItem } from "./ItemSheet.tsx";
 
@@ -22,6 +23,7 @@ type Section = { readonly key: string; readonly name: string; readonly items: re
 export function CatalogScreen({ engine, state }: { engine: Engine; state: ReadyState }) {
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<NewItem | EditItem | null>(null);
+  const [editingCategories, setEditingCategories] = useState(false);
   const feedback = useCommandFeedback();
   const { data, online } = state;
   const categories = orderedCategories(data);
@@ -65,13 +67,18 @@ export function CatalogScreen({ engine, state }: { engine: Engine; state: ReadyS
           </p>
           <h1>Catalog</h1>
         </div>
-        <button
-          className="ghost"
-          disabled={!online}
-          onClick={() => setSheet({ kind: "new", name: "", addToList: false })}
-        >
-          New item
-        </button>
+        <div className="heads">
+          <button className="ghost" disabled={!online} onClick={() => setEditingCategories(true)}>
+            Categories
+          </button>
+          <button
+            className="ghost"
+            disabled={!online}
+            onClick={() => setSheet({ kind: "new", name: "", addToList: false })}
+          >
+            New item
+          </button>
+        </div>
       </header>
       <div className="addbox">
         <input
@@ -137,6 +144,13 @@ export function CatalogScreen({ engine, state }: { engine: Engine; state: ReadyS
       </div>
       {sheet !== null && (
         <ItemSheet engine={engine} state={state} item={sheet} onClose={() => setSheet(null)} />
+      )}
+      {editingCategories && (
+        <CategoriesSheet
+          engine={engine}
+          state={state}
+          onClose={() => setEditingCategories(false)}
+        />
       )}
     </>
   );

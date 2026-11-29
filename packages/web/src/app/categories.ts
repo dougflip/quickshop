@@ -1,11 +1,7 @@
-import type { Category, HouseholdData, Item } from "@quickshop/core";
+import { sortedCategories, type HouseholdData, type Item } from "@quickshop/core";
 
 /** The household's categories in shelf order. */
-export function orderedCategories(data: HouseholdData): readonly Category[] {
-  return data.categories.toSorted(
-    (a, b) => a.position - b.position || a.name.localeCompare(b.name),
-  );
-}
+export const orderedCategories = sortedCategories;
 
 /** "Dairy, Frozen": an item's categories by name, in the item's own order. */
 export function categoryNames(data: HouseholdData, item: Item): string {

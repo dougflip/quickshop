@@ -1,5 +1,6 @@
 import { describeError, type DomainError } from "../domain/errors.ts";
 import {
+  asCategoryId,
   asEntryId,
   asItemId,
   asMealId,
@@ -99,6 +100,7 @@ export function describeCommandError(error: CommandError): string {
     case "tripMismatch":
     case "duplicateMealName":
     case "mealNotFound":
+    case "duplicateCategoryName":
       return describeError(error);
   }
 }
@@ -162,6 +164,14 @@ export type Engine = {
   /** Replaces the meal's ingredients, in order. */
   setMealIngredients: (mealId: MealId, ingredients: readonly MealIngredient[]) => CommandResult;
   deleteMeal: (mealId: MealId) => CommandResult;
+
+  /** Adds a category after all the others. */
+  createCategory: (name: string) => CommandResult<CategoryId>;
+  renameCategory: (categoryId: CategoryId, name: string) => CommandResult;
+  /** Puts the categories in this order, first to last. */
+  reorderCategories: (categoryIds: readonly CategoryId[]) => CommandResult;
+  /** Deletes the category and takes it off every item; the items stay in the catalog. */
+  deleteCategory: (categoryId: CategoryId) => CommandResult;
 
   startTrip: () => CommandResult<TripId>;
   /** Puts an entry in the cart, or takes it back out. Returns the new status. */
@@ -557,6 +567,21 @@ export function createEngine(deps: EngineDeps): Engine {
       commit(() => single({ kind: "setMealIngredients", mealId, ingredients }, undefined)),
 
     deleteMeal: (mealId) => commit(() => single({ kind: "deleteMeal", mealId }, undefined)),
+
+    createCategory: (name) =>
+      commit(() => {
+        const categoryId = asCategoryId(ids.newId());
+        return single({ kind: "createCategory", categoryId, name }, categoryId);
+      }),
+
+    renameCategory: (categoryId, name) =>
+      commit(() => single({ kind: "renameCategory", categoryId, name }, undefined)),
+
+    reorderCategories: (categoryIds) =>
+      commit(() => single({ kind: "reorderCategories", categoryIds }, undefined)),
+
+    deleteCategory: (categoryId) =>
+      commit(() => single({ kind: "deleteCategory", categoryId }, undefined)),
 
     startTrip: () =>
       commit((ctx) => {

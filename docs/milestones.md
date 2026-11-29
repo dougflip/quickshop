@@ -165,3 +165,22 @@ Steps:
 **Done when:** you can make two meals that share an ingredient, choose both, see that ingredient once, tick a few items and find exactly those on the list, on the in-memory adapter and the installed app.
 
 Notes from building it: creating an ingredient that isn't in the catalog makes the item with no category (it shows under "Other" until it gets one in the Catalog). After "Add N to list" the app switches to the List tab.
+
+## M11: Editable categories
+
+Categories were fixed in the seed. Now any household member can add, rename, reorder and delete them from the app: Catalog → **Categories**.
+
+Decisions:
+
+- Names are unique per household ignoring case, like items and meals.
+- A new category goes after all the others. Reordering sends the whole order; any category it leaves out (one just added on the other phone, say) keeps its relative place after the listed ones.
+- Deleting a category keeps its items. Each item just loses that category, and one left with none shows under "Other" on the list ("No category" in the Catalog). Delete needs a second tap, which says how many items use it.
+- Changes save as they're made (no Save button), so the other phone sees them at once. Like other non-shopping changes, they're refused offline.
+
+Steps:
+
+- **11a** Core ✅: `createCategory`, `renameCategory`, `reorderCategories`, `deleteCategory` (pure functions in `domain/categories.ts`), four `Mutation` kinds, `categorySaved`/`categoryDeleted` changes, a `duplicateCategoryName` error, engine commands, contract tests.
+- **11b** Supabase ✅: migration `20261129023519_m11_categories` (applied): case-insensitive unique name, members may write `categories`, `apply_mutation` handles the four kinds, a broadcast trigger for categories (deleted categories' items go out through the existing item triggers). `supabase/tests/access.sql` covers category writes (27 of 27 pass), and `npm run test:live` passes (42 of 42).
+- **11c** UI ✅ (screen tests: `src/composition/categories.test.tsx`): a Categories sheet from the Catalog header with the categories in shelf order, item counts, rename by tapping a name, up/down to move, delete on a second tap, and a field to add one.
+
+**Done when:** you can reorder categories on one phone and see the list regroup on the other, on the in-memory adapter and the installed app.
