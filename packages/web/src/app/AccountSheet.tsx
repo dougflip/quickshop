@@ -1,6 +1,7 @@
 import type { Engine, ReadyState } from "@quickshop/core";
 import { appVersion, plural } from "./format.ts";
 import { Sheet } from "./Sheet.tsx";
+import { setKeepAwake, useKeepAwake } from "./wake-lock.ts";
 
 export function AccountSheet({
   engine,
@@ -11,6 +12,7 @@ export function AccountSheet({
   state: ReadyState;
   onClose: () => void;
 }) {
+  const keepAwake = useKeepAwake();
   const others = state.members.filter((m) => m.userId !== state.user.id).map((m) => m.displayName);
   return (
     <Sheet label="Account" onClose={onClose}>
@@ -26,6 +28,14 @@ export function AccountSheet({
           {state.pendingCount === 1 ? "it" : "them"}.
         </p>
       )}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={keepAwake}
+          onChange={(e) => setKeepAwake(e.currentTarget.checked)}
+        />
+        Keep screen awake while shopping
+      </label>
       <div className="acts">
         <button className="ghost danger" onClick={() => void engine.signOut()}>
           Sign out
