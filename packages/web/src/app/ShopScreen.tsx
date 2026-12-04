@@ -10,6 +10,7 @@ import { useCommandFeedback } from "../hooks.ts";
 import { clockTime, plural } from "./format.ts";
 import { Icon } from "./icons.tsx";
 import { Sheet } from "./Sheet.tsx";
+import { useKeepAwake, useWakeLock } from "./wake-lock.ts";
 
 /**
  * In the store: what's left to get, grouped by aisle, and what's in the cart. Works offline;
@@ -28,6 +29,7 @@ export function ShopScreen({
 }) {
   const [confirming, setConfirming] = useState(false);
   const feedback = useCommandFeedback();
+  useWakeLock(useKeepAwake());
   const view = shoppingView(state.data);
   const { inCart, total } = view.progress;
   const shopper =
